@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+while read -r local_ref local_sha remote_ref remote_sha
+do
+    if [[ "$remote_ref" == "refs/heads/main" ]]; then
+        echo
+        echo "ERROR: Direct pushes to main are blocked."
+        echo "Push your work to develop and create a pull request."
+        echo
+        exit 1
+    fi
+done
+
+echo "Pre-push branch protection passed."

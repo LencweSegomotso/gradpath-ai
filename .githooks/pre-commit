@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+branch="$(git branch --show-current)"
+
+echo
+echo "GradPath AI pre-commit safety check"
+echo "Current branch: ${branch:-unknown}"
+
+if [[ "$branch" == "main" ]]; then
+    echo
+    echo "ERROR: Direct commits to main are not allowed."
+    echo "Switch to develop or a feature branch first:"
+    echo "  git switch develop"
+    exit 1
+fi
+
+if [[ -f "./scripts/verify.sh" ]]; then
+    echo
+    echo "Running GradPath AI verification..."
+    bash ./scripts/verify.sh
+    echo "Verification passed."
+else
+    echo
+    echo "Verification script does not exist yet."
+    echo "This is allowed during the initial repository setup."
+fi
+
+echo
+echo "Pre-commit safety check passed."

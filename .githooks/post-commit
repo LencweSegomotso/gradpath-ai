@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+
+set -u
+
+branch="$(git branch --show-current)"
+
+echo
+echo "GradPath AI automatic GitHub save"
+
+if ! git remote get-url origin >/dev/null 2>&1; then
+    echo "No GitHub remote named origin was found."
+    echo "The commit is saved locally but was not pushed."
+    exit 0
+fi
+
+case "$branch" in
+    develop|feature/*|fix/*|docs/*|chore/*)
+        echo "Approved branch: $branch"
+        ;;
+    *)
+        echo "Automatic push skipped for branch: ${branch:-unknown}"
+        echo "The commit remains saved locally."
+        exit 0
+        ;;
+esac
+
+echo "Pushing commit to origin/$branch..."
+
+if git push origin "$branch"; then
+    echo "Commit successfully saved to GitHub."
+else
+    echo
+    echo "Automatic push failed."
+    echo "The commit is still safely stored on this computer."
+    echo "Run this command after fixing the connection:"
+    echo "  git push origin $branch"
+fi
+
+exit 0
