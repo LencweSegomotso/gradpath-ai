@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: backend
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:gradpath}
+    username: ${DB_USER:gradpath}
+    password: ${DB_PASSWORD:gradpath}

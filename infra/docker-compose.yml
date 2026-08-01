@@ -1,0 +1,79 @@
+services:
+  postgres:
+    image: postgres:16.14-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-gradpath}
+      POSTGRES_USER: ${DB_USER:-gradpath}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-gradpath}
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-gradpath} -d ${DB_NAME:-gradpath}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - gradpath-net
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: ../infra/docker/backend.Dockerfile
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-gradpath}
+      DB_USER: ${DB_USER:-gradpath}
+      DB_PASSWORD: ${DB_PASSWORD:-gradpath}
+    ports:
+      - "8081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - gradpath-net
+
+  ai-service:
+    build:
+      context: ../ai-service
+      dockerfile: ../infra/docker/ai-service.Dockerfile
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - gradpath-net
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: ../infra/docker/frontend.Dockerfile
+    environment:
+      VITE_API_BASE_URL: http://localhost:8081/api/v1
+    ports:
+      - "5173:5173"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5173"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - gradpath-net
+
+volumes:
+  pgdata:
+
+networks:
+  gradpath-net:
+    driver: bridge
