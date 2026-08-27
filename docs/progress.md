@@ -2,7 +2,7 @@
 
 ## Current phase
 
-M0 — Foundation (scaffolding only, no business logic) complete.
+M1 — Authentication & RBAC (in progress).
 
 ## Completed
 
@@ -43,15 +43,78 @@ M0 — Foundation (scaffolding only, no business logic) complete.
     7.18.2 instead of v8).
   - Verified end to end: `scripts/verify.sh` exits 0, all four containers
     report healthy, and each service's health endpoint returns 200.
+- **M1 — Authentication & RBAC (in progress)** (per `IMPLEMENTATION_PLAN.md`
+  Section 19.3 and Section 7):
+  - JWT authentication and authorization layer implemented and wired into
+    `SecurityConfig`: `JwtAuthenticationFilter` (validates the bearer access
+    token via the existing `JwtService` and populates the security context
+    with a typed `GradPathUserPrincipal`), `RestAuthenticationEntryPoint`
+    (401) and `RestAccessDeniedHandler` (403) returning the shared
+    `ApiError` JSON envelope (`timestamp`, `status`, `error`, `message`,
+    `path`), and `CorsConfig` providing a baseline, environment-specific
+    allowed-origins configuration (`app.cors.allowed-origins` /
+    `CORS_ALLOWED_ORIGINS`, no wildcard).
+  - `SecurityConfig` rewritten for M1: stateless JWT sessions, CORS wired
+    in, `/actuator/health` and the provisional `/api/v1/auth/register`,
+    `/api/v1/auth/login`, `/api/v1/auth/refresh` routes public, every other
+    route (including the future `/api/v1/auth/logout` and
+    `/api/v1/auth/me`) authenticated. These three public route strings are
+    provisional M1 conventions, not yet backed by a real `AuthController`;
+    they must be reconciled with its actual mappings once that controller
+    is built.
+  - Compatibility fixes required during implementation, confirmed against
+    Spring Boot 4.1.0's actual dependency set rather than assumed from
+    earlier Spring Boot versions:
+    - `RestAuthenticationEntryPoint` and `RestAccessDeniedHandler` initially
+      imported Jackson 2's `com.fasterxml.jackson.databind.ObjectMapper`,
+      which does not exist on this project's classpath under Spring Boot
+      4.1's Jackson 3 default; corrected to Jackson 3's
+      `tools.jackson.databind.ObjectMapper`, with no `pom.xml` change
+      needed (Jackson 3 is already provided transitively via
+      `spring-boot-starter-webmvc`).
+    - `SecurityConfigTest`'s `@WebMvcTest` import initially targeted the
+      pre-Boot-4 package (`org.springframework.boot.test.autoconfigure.web.servlet`);
+      corrected to Boot 4.1's relocated package
+      (`org.springframework.boot.webmvc.test.autoconfigure`).
+    - `SecurityConfigTest`'s nested test-only controller was not reliably
+      registered by `@WebMvcTest(controllers = ...)`'s component-scan-based
+      targeting alone under this Boot 4.1/Spring Security combination (a
+      documented behaviour, not unique to this project); resolved by
+      explicitly adding it to the test's `@Import({...})` list.
+  - Verified: `SecurityConfigTest` passes 10/10 (public-route non-blocking,
+    401/403 `ApiError` envelopes, valid/invalid token handling, CORS
+    preflight allow/reject, `JwtAuthenticationFilter` presence in the
+    assembled chain), and the full backend Maven test suite passes 88/88
+    (0 failures, 0 errors, 0 skipped) — BUILD SUCCESS, with Docker Desktop
+    running for the Testcontainers-backed repository/integration tests.
+  - Not yet implemented (explicitly out of scope for this task): the
+    planned httpOnly refresh-token cookie and its `SameSite`/`Secure`/
+    `Path` attributes and CSRF strategy (Section 7) — recorded as a
+    follow-up comment directly in `SecurityConfig.java`; `AuthController`,
+    request/response DTOs, a `GlobalExceptionHandler` for business
+    exceptions, password reset, and `RateLimiter` wiring.
 
 ## Not yet started
 
-- Authentication & RBAC and all subsequent milestones (M1 onward) per
-  `IMPLEMENTATION_PLAN.md` Section 19.3. No registration, login, CV
-  handling, matching, dashboards, chatbot, mentor or admin functionality
-  exists yet — M0 is intentionally foundation-only.
+- Within M1: `AuthController`, request/response DTOs, a
+  `GlobalExceptionHandler` for business exceptions
+  (`DuplicateEmailException`, `InvalidCredentialsException`,
+  `InvalidOrExpiredTokenException`), password-reset flow, and
+  `RateLimiter`/`InMemoryRateLimiter` wiring into the login/register
+  endpoints are not yet implemented.
+- The planned httpOnly refresh-token cookie (Section 7) — including its
+  `SameSite`, `Secure`, and `Path` attributes, and the CSRF strategy for
+  the refresh endpoint — has not been implemented. The current CSRF
+  disablement in `SecurityConfig` is provisional and recorded as a
+  follow-up in that file's comments; it must be revisited before this
+  area is considered complete.
+- M2 onward (per `IMPLEMENTATION_PLAN.md` Section 19.3): CV handling,
+  matching, dashboards, chatbot, mentor and admin functionality — not
+  started.
 
 ## Next
 
-- Begin Milestone M1 — Authentication & RBAC, as detailed in
+- Continue Milestone M1 — Authentication & RBAC: implement
+  `AuthController`, request/response DTOs, and a `GlobalExceptionHandler`
+  for `AuthService`'s business exceptions, per
   `docs/architecture/IMPLEMENTATION_PLAN.md` Section 19.3.
