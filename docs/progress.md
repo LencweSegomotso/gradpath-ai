@@ -93,6 +93,26 @@ M1 — Authentication & RBAC (in progress).
     follow-up comment directly in `SecurityConfig.java`; `AuthController`,
     request/response DTOs, a `GlobalExceptionHandler` for business
     exceptions, password reset, and `RateLimiter` wiring.
+  - Committed, pushed, and verified green on `origin/develop`:
+    - `1ff1788` — `fix(infra): supply local-development JWT secret to
+      backend Docker Compose service`: prerequisite fix — `JwtService`
+      requires `app.jwt.secret`/`APP_JWT_SECRET` with no default, which
+      `infra/docker-compose.yml` did not previously supply to the backend
+      container, causing its container health check to fail.
+    - `1fa2510` — `feat(security): add JWT authentication infrastructure`:
+      the JWT/security work described above.
+    - `c6cbad8` — `fix(backend): add missing JWT prerequisites for CI`:
+      `1fa2510` initially failed GitHub Actions on a clean checkout because
+      `UserRole`, `JwtService`, `ClockConfig`, the JJWT dependencies in
+      `pom.xml`, `JwtServiceTest`, and
+      `backend/src/test/resources/application.yml` — all prerequisites from
+      earlier, pre-#19 work — existed only in the local working copy and
+      had not yet been committed.
+  - Verified: GitHub Actions run
+    [33097726422](https://github.com/LencweSegomotso/gradpath-ai/actions/runs/33097726422)
+    passed all four jobs (`backend`, `frontend`, `ai-service`,
+    `docker-health`) against a clean checkout of `c6cbad8` — this JWT/
+    security slice of M1 is complete and green on `origin/develop`.
 
 ## Not yet started
 
