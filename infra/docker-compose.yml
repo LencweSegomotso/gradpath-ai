@@ -27,6 +27,7 @@ services:
       DB_NAME: ${DB_NAME:-gradpath}
       DB_USER: ${DB_USER:-gradpath}
       DB_PASSWORD: ${DB_PASSWORD:-gradpath}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-fUPndQqe2ovR53xoEL6z82ZAVHgxAfHirknLaDx5p0k=}
     ports:
       - "8081:8080"
     depends_on:
