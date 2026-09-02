@@ -90,9 +90,8 @@ M1 — Authentication & RBAC (in progress).
   - Not yet implemented (explicitly out of scope for this task): the
     planned httpOnly refresh-token cookie and its `SameSite`/`Secure`/
     `Path` attributes and CSRF strategy (Section 7) — recorded as a
-    follow-up comment directly in `SecurityConfig.java`; `AuthController`,
-    request/response DTOs, a `GlobalExceptionHandler` for business
-    exceptions, password reset, and `RateLimiter` wiring.
+    follow-up comment directly in `SecurityConfig.java`; password reset and
+    `RateLimiter` wiring.
   - Committed, pushed, and verified green on `origin/develop`:
     - `1ff1788` — `fix(infra): supply local-development JWT secret to
       backend Docker Compose service`: prerequisite fix — `JwtService`
@@ -113,15 +112,68 @@ M1 — Authentication & RBAC (in progress).
     passed all four jobs (`backend`, `frontend`, `ai-service`,
     `docker-health`) against a clean checkout of `c6cbad8` — this JWT/
     security slice of M1 is complete and green on `origin/develop`.
+  - Task #20 — AuthController, authentication DTOs, and
+    GlobalExceptionHandler — committed, pushed, and verified green on
+    `origin/develop`:
+    - `8b74109` — `feat(auth): add authentication API endpoints and error
+      handling` (10 files):
+      1. `backend/src/main/java/ai/gradpath/backend/controller/AuthController.java`
+      2. `backend/src/main/java/ai/gradpath/backend/dto/AuthResponse.java`
+      3. `backend/src/main/java/ai/gradpath/backend/dto/CurrentUserResponse.java`
+      4. `backend/src/main/java/ai/gradpath/backend/dto/LoginRequest.java`
+      5. `backend/src/main/java/ai/gradpath/backend/dto/RefreshRequest.java`
+      6. `backend/src/main/java/ai/gradpath/backend/dto/RegisterRequest.java`
+      7. `backend/src/main/java/ai/gradpath/backend/dto/RegisterResponse.java`
+      8. `backend/src/main/java/ai/gradpath/backend/exception/GlobalExceptionHandler.java`
+      9. `backend/src/test/java/ai/gradpath/backend/controller/AuthControllerTest.java`
+      10. `backend/src/test/java/ai/gradpath/backend/exception/GlobalExceptionHandlerTest.java`
+    - Endpoints implemented on `AuthController`:
+      - `POST /api/v1/auth/register` — public, `201 Created`
+      - `POST /api/v1/auth/login` — public, `200 OK`
+      - `POST /api/v1/auth/refresh` — public at the `SecurityConfig` filter
+        level, `200 OK`
+      - `POST /api/v1/auth/logout` — authenticated, `204 No Content`
+      - `GET /api/v1/auth/me` — authenticated, `200 OK`
+    - `RegisterRequest`/`LoginRequest`/`RefreshRequest` validate input
+      (`@NotBlank`, plus `@Size(min = 8, max = 64)` on the register
+      password); `RegisterResponse`/`AuthResponse`/`CurrentUserResponse`
+      mirror `AuthService`'s existing result records field-for-field.
+    - `GlobalExceptionHandler` maps `DuplicateEmailException` (409),
+      `InvalidCredentialsException` (401), `InvalidOrExpiredTokenException`
+      (401), Bean Validation failures (400, deterministic field-sorted
+      message), and malformed/unreadable JSON request bodies (400) to the
+      shared `ApiError` envelope.
+    - `AuthControllerTest` runs against the real M1 security chain
+      (`SecurityConfig`, `CorsConfig`, `JwtService`,
+      `RestAuthenticationEntryPoint`, `RestAccessDeniedHandler`,
+      `GlobalExceptionHandler`), mocking only `AuthService`; `/logout` and
+      `/me` are exercised with real JWTs issued by the real `JwtService`,
+      not a mocked `SecurityContext`.
+    - `@MockitoBean`
+      (`org.springframework.test.context.bean.override.mockito.MockitoBean`)
+      was confirmed present via read-only inspection of this project's
+      actually-resolved `spring-test:7.0.8` JAR before use, rather than
+      assumed.
+    - Verified: targeted Task #20 tests (`AuthControllerTest` +
+      `GlobalExceptionHandlerTest`) pass 20/20; the full backend Maven test
+      suite passes 108/108 (0 failures, 0 errors, 0 skipped); `./mvnw
+      verify` reaches `BUILD SUCCESS`, including a successful `jar` and
+      Spring Boot `repackage`; the repository's pre-commit hook passed its
+      frontend, backend, AI-service, and Docker Compose checks; the
+      automatic post-commit push succeeded, leaving `develop` and
+      `origin/develop` synchronized (0 ahead, 0 behind).
+    - Deferred / explicitly out of scope for this task: `RateLimiter`
+      integration into the login/register endpoints; the planned httpOnly
+      refresh-token cookie and its CSRF strategy (Section 7); the
+      password-reset flow. `RateLimiter.java`, `InMemoryRateLimiter.java`,
+      and `InMemoryRateLimiterTest.java` remain untracked and were not part
+      of this commit.
 
 ## Not yet started
 
-- Within M1: `AuthController`, request/response DTOs, a
-  `GlobalExceptionHandler` for business exceptions
-  (`DuplicateEmailException`, `InvalidCredentialsException`,
-  `InvalidOrExpiredTokenException`), password-reset flow, and
-  `RateLimiter`/`InMemoryRateLimiter` wiring into the login/register
-  endpoints are not yet implemented.
+- Within M1: password-reset flow and `RateLimiter`/
+  `InMemoryRateLimiter` wiring into the login/register endpoints are not
+  yet implemented.
 - The planned httpOnly refresh-token cookie (Section 7) — including its
   `SameSite`, `Secure`, and `Path` attributes, and the CSRF strategy for
   the refresh endpoint — has not been implemented. The current CSRF
@@ -134,7 +186,6 @@ M1 — Authentication & RBAC (in progress).
 
 ## Next
 
-- Continue Milestone M1 — Authentication & RBAC: implement
-  `AuthController`, request/response DTOs, and a `GlobalExceptionHandler`
-  for `AuthService`'s business exceptions, per
-  `docs/architecture/IMPLEMENTATION_PLAN.md` Section 19.3.
+- Continue Milestone M1 — Authentication & RBAC: wire `RateLimiter`
+  into the login/register endpoints and/or implement the password-reset
+  flow, per `docs/architecture/IMPLEMENTATION_PLAN.md` Section 19.3.
