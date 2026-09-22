@@ -1,0 +1,83 @@
+GRADPATH STEP 9 - FINAL MLP MODEL - ONE-TIME TEST EVALUATION
+======================================================================
+
+LOCKED WINNER: MLP (selected in Step 8 by validation macro-F1)
+
+DATA
+   train rows: 3759
+   val rows: 803
+   combined train+val rows (refit set): 4562
+   test rows (evaluated exactly once): 812
+   combined/test description_hash overlap: 0 (verified)
+   combined/test source_job_id overlap: 0 (verified)
+
+TF-IDF CONFIGURATION (same locked config as Step 8; refit on combined train+val)
+   lowercase: True
+   stop_words: english
+   ngram_range: (1, 2)
+   max_features: 10000
+   min_df: 2
+   max_df: 0.95
+   sublinear_tf: True
+   combined feature matrix shape: (4562, 10000)
+   test feature matrix shape: (812, 10000)
+
+MLP HYPERPARAMETERS (identical to Step 8)
+   hidden_layer_sizes: (100,)
+   activation: relu
+   solver: adam
+   max_iter: 300
+   early_stopping: True
+   random_state: 42
+   train time (s): 45.462
+   predict time (s): 0.022
+
+WARNINGS
+   none
+
+TEST RESULTS (gradpath-ml-test.csv, evaluated exactly once)
+   accuracy: 0.8695
+   macro precision: 0.8655
+   macro recall: 0.8187
+   macro F1: 0.8376
+   weighted F1: 0.8681
+
+PER-FAMILY TEST METRICS
+   S: precision=0.8875 recall=0.9389 f1=0.9125 support=311
+   T: precision=0.8720 recall=0.8563 f1=0.8640 support=167
+   H: precision=0.9074 recall=0.7206 f1=0.8033 support=68
+   I: precision=0.9254 recall=0.8732 f1=0.8986 support=71
+   J: precision=0.7614 recall=0.8171 f1=0.7882 support=82
+   K: precision=0.8636 recall=0.6333 f1=0.7308 support=30
+   L: precision=0.8409 recall=0.8916 f1=0.8655 support=83
+
+CONFUSION MATRIX (rows/cols ordered: S, T, H, I, J, K, L)
+   S     T     H     I     J     K     L     
+   S  292   11    2     0     3     2     1     
+   T  14    143   0     1     3     0     6     
+   H  9     1     49    2     7     0     0     
+   I  1     2     0     62    6     0     0     
+   J  6     0     2     2     67    0     5     
+   K  5     2     1     0     1     19    2     
+   L  2     5     0     0     1     1     74    
+
+VALIDATION (Step 8, train-only model) vs TEST (Step 9, train+val model) COMPARISON
+   NOTE: not a like-for-like model - Step 8 MLP trained on train only;
+   Step 9 MLP trained on train+val combined. Provided as a directional check only.
+   metric            step8_val   step9_test  delta
+   accuracy          0.8418     0.8695      +0.0276
+   macro_f1          0.7923     0.8376      +0.0452
+   weighted_f1       0.8387     0.8681      +0.0294
+
+NO MODEL CHANGES MADE AFTER TEST EVALUATION.
+NO OTHER MODEL WAS EVALUATED ON THE TEST SET.
+Step 8 artifacts (C:/Users/Lencwe/AppData/Local/Temp/gradpath-step8-artifacts/) preserved, untouched.
+
+ARTIFACTS SAVED (path : sha256)
+   C:/Projects/gradpath-ai/ai-service/models/career-family-classifier\tfidf_vectorizer.joblib : da4676f01b4c68ad7af6d6cf95ec5f9474f359d0408ce6703efdd1365f4f8af4
+   C:/Projects/gradpath-ai/ai-service/models/career-family-classifier\label_encoder.joblib : f05a4268d8a86060ea012db0d3ae48cd55dd4db1b3b8809754e03464c9bd1660
+   C:/Projects/gradpath-ai/ai-service/models/career-family-classifier\mlp_model.joblib : 2e01eac16db5b844fd95ed63ddcddf89bac8af10f7a142381b65656194518672
+   C:/Projects/gradpath-ai/ai-service/models/career-family-classifier\metrics.csv : caf955619bf6c78ed7e2cc51ee1e2d7da5c00052f4ba4a854b135bf1a7f8971b
+   C:/Projects/gradpath-ai/ai-service/models/career-family-classifier\per_family_metrics.csv : 7593159905e9be72b453d85be5930f86214d54e9266ae8812be16ae343c1b7b6
+   C:/Projects/gradpath-ai/ai-service/models/career-family-classifier\confusion_matrix.csv : d3c00d213e174df9e358a2d3137e14040a0bd487b9bf9850f4b8b66372cc8c65
+   C:/Projects/gradpath-ai/ai-service/models/career-family-classifier\environment_versions.txt : 1f7aa8661edfc4782e656716ece8410f867ec2ad6e99319ee47d78c86ee8aeeb

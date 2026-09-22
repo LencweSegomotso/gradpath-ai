@@ -23,6 +23,7 @@ backend/target/
 # Python
 ai-service/.venv/
 ai-service/venv/
+ai-service/.venv-ml-training/
 ai-service/__pycache__/
 ai-service/.pytest_cache/
 *.pyc
