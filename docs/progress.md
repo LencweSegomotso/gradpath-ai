@@ -209,6 +209,44 @@ M1 — Authentication & RBAC (in progress).
     report) saved under `ai-service/models/career-family-classifier/`.
   - Committed and pushed to `origin/develop`: `dfce1b6` — `feat(ai): add
     trained career family classifier`.
+- **2026-09-23 — FastAPI career-family prediction service** (loads the
+  Step 9 production artifacts and exposes them over the internal AI-service
+  API):
+  - The production TF-IDF vectorizer, label encoder, and MLP model are
+    loaded once during FastAPI `lifespan` startup (via a `create_app()`
+    factory), not per request.
+  - `POST /api/v1/career-family/predict` accepts validated text and
+    returns the predicted family code, full family name, confidence, and
+    probabilities for all seven families.
+  - `GET /api/v1/career-family/health` reports classifier readiness and a
+    model version (a content hash of the loaded model artifact) without
+    exposing any filesystem path.
+  - Inference text is passed through the exact same leakage-removal
+    preprocessing (`app/nlp/text_cleaning.py`, ported verbatim from the
+    dataset-construction pipeline) used to build the model's training
+    text, so there is no train/inference skew.
+  - The model artifact directory is configurable via
+    `CAREER_FAMILY_MODEL_DIR`, defaulting to a path resolved relative to
+    the AI-service source tree rather than the process's working
+    directory.
+  - Missing, corrupted, or incompatible model artifacts fail application
+    startup clearly (`ModelLoadError`), verified by a test that triggers
+    real FastAPI lifespan startup against a missing-artifact directory.
+  - New runtime dependencies are pinned exactly to the versions that
+    produced and validated the artifacts (`joblib`, `numpy`, `scipy`,
+    `scikit-learn`, `threadpoolctl`); `xgboost` and `pandas` are excluded
+    from the production AI-service, since only the MLP is served.
+  - Verified: `ruff check` passed, `black --check` passed, and the full
+    AI-service Pytest suite passed 12/12 (6 new API tests, 5 new
+    model/cleaning tests, plus the pre-existing health test unaffected).
+  - Verified in a real container build: `infra/docker/ai-service.Dockerfile`
+    now also `COPY models models` (previously only copied `app/`, which
+    caused the container to fail its health check since the model
+    artifacts were unreachable at startup); after the fix, `/health`,
+    `/api/v1/career-family/health`, and a live `/api/v1/career-family/predict`
+    call all worked correctly inside the built container.
+  - Committed and pushed to `origin/develop`: `61ed059` — `feat(ai):
+    expose career family prediction endpoint`.
 
 ## Not yet started
 
@@ -230,6 +268,7 @@ M1 — Authentication & RBAC (in progress).
 - Continue Milestone M1 — Authentication & RBAC: wire `RateLimiter`
   into the login/register endpoints and/or implement the password-reset
   flow, per `docs/architecture/IMPLEMENTATION_PLAN.md` Section 19.3.
-- Load the production artifacts (`ai-service/models/career-family-
-  classifier/`) in the FastAPI AI service and expose a prediction
-  endpoint.
+- Integrate the Spring Boot backend with the internal FastAPI
+  `POST /api/v1/career-family/predict` endpoint (per the architecture
+  rule that Spring Boot communicates with the AI service through an
+  internal API and saves AI results only after validating them).
