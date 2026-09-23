@@ -168,6 +168,47 @@ M1 — Authentication & RBAC (in progress).
       password-reset flow. `RateLimiter.java`, `InMemoryRateLimiter.java`,
       and `InMemoryRateLimiterTest.java` remain untracked and were not part
       of this commit.
+- **2026-09-23 — ML career-family classifier: dataset construction (Step
+  1–7) and model training/selection (Step 8–9)** (separate track from M1,
+  built for the AI/ML component of the project):
+  - Built a leakage-controlled, deduplicated career-family classification
+    dataset from the LinkedIn job-postings corpus (title-keyword weak
+    labels across 7 consolidated technology career families — S/T/H/I/J/
+    K/L), with cross-family duplicate-description conflicts excluded and
+    same-family duplicates collapsed to one representative row (5,374
+    total rows).
+  - Split into a reproducible, stratified 70/15/15 train/validation/test
+    set (seed 42, per-family shuffling, zero `description_hash`/
+    `source_job_id` overlap between splits): **train 3,759 rows,
+    validation 803 rows, test 812 rows**.
+  - **Step 8** — trained four classifiers (XGBoost, RBF SVM, Random
+    Forest, MLP) on a shared TF-IDF representation (fit on train only)
+    and evaluated each on the validation split:
+    - XGBoost: accuracy 0.8082, macro-F1 0.7636, weighted-F1 0.8056.
+    - RBF SVM: accuracy 0.8070, macro-F1 0.7294, weighted-F1 0.7973.
+    - Random Forest: accuracy 0.7933, macro-F1 0.7003, weighted-F1
+      0.7781.
+    - MLP: accuracy 0.8418, macro-F1 0.7924, weighted-F1 0.8387.
+    - MLP selected as the winner by validation macro-F1 (0.7924).
+  - **Step 9** — refit the TF-IDF vectorizer and a fresh MLP (identical
+    hyperparameters, seed 42) on the combined train+validation set, then
+    evaluated on the held-out test set exactly once:
+    - accuracy 0.8695, macro precision 0.8655, macro recall 0.8187,
+      macro-F1 0.8376, weighted-F1 0.8681.
+    - Per-family test metrics (precision / recall / F1, support): S
+      0.8875 / 0.9389 / 0.9125 (311); T 0.8720 / 0.8563 / 0.8640 (167);
+      H 0.9074 / 0.7206 / 0.8033 (68); I 0.9254 / 0.8732 / 0.8986 (71);
+      J 0.7614 / 0.8171 / 0.7882 (82); K 0.8636 / 0.6333 / 0.7308 (30);
+      L 0.8409 / 0.8916 / 0.8655 (83).
+    - K remains the weakest-performing family, consistent with its
+      smaller support (30 test rows) relative to the other six families.
+    - Confirmed: the test set was evaluated exactly once, and no model
+      changes were made after that evaluation.
+  - Production artifacts (fitted TF-IDF vectorizer, label encoder, final
+    MLP model, metrics, confusion matrix, environment versions, full
+    report) saved under `ai-service/models/career-family-classifier/`.
+  - Committed and pushed to `origin/develop`: `dfce1b6` — `feat(ai): add
+    trained career family classifier`.
 
 ## Not yet started
 
@@ -189,3 +230,6 @@ M1 — Authentication & RBAC (in progress).
 - Continue Milestone M1 — Authentication & RBAC: wire `RateLimiter`
   into the login/register endpoints and/or implement the password-reset
   flow, per `docs/architecture/IMPLEMENTATION_PLAN.md` Section 19.3.
+- Load the production artifacts (`ai-service/models/career-family-
+  classifier/`) in the FastAPI AI service and expose a prediction
+  endpoint.
