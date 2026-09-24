@@ -1,6 +1,7 @@
 package ai.gradpath.backend.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -12,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ai.gradpath.backend.config.CorsConfig;
 import ai.gradpath.backend.dto.LoginRequest;
+import ai.gradpath.backend.dto.PasswordResetConfirmRequest;
+import ai.gradpath.backend.dto.PasswordResetRequest;
 import ai.gradpath.backend.dto.RefreshRequest;
 import ai.gradpath.backend.dto.RegisterRequest;
 import ai.gradpath.backend.entity.AccountStatus;
@@ -20,6 +23,7 @@ import ai.gradpath.backend.exception.DuplicateEmailException;
 import ai.gradpath.backend.exception.GlobalExceptionHandler;
 import ai.gradpath.backend.exception.InvalidCredentialsException;
 import ai.gradpath.backend.exception.InvalidOrExpiredTokenException;
+import ai.gradpath.backend.exception.InvalidResetTokenException;
 import ai.gradpath.backend.exception.RateLimitExceededException;
 import ai.gradpath.backend.security.JwtService;
 import ai.gradpath.backend.security.RestAccessDeniedHandler;
@@ -310,6 +314,105 @@ class AuthControllerTest {
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.status").value(401))
             .andExpect(jsonPath("$.message").value("refresh token is invalid or expired"));
+    }
+
+    @Test
+    void requestPasswordReset_returns200WithGenericMessage_andCallsAuthServiceWithRequestIp() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/password-reset")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new PasswordResetRequest("student@example.com"))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.message")
+                .value("If an account exists for that email, a password reset link has been sent."));
+
+        verify(authService).requestPasswordReset("student@example.com", "127.0.0.1");
+    }
+
+    @Test
+    void requestPasswordReset_withBlankEmail_returns400AndDoesNotCallAuthService() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/password-reset")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new PasswordResetRequest(""))))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void requestPasswordReset_whenRateLimitExceeded_returns429WithSafeBodyAndNoInternalDetails() throws Exception {
+        doThrow(new RateLimitExceededException("too many password reset attempts, please try again later"))
+            .when(authService).requestPasswordReset("student@example.com", "127.0.0.1");
+
+        mockMvc.perform(post("/api/v1/auth/password-reset")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new PasswordResetRequest("student@example.com"))))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.status").value(429))
+            .andExpect(jsonPath("$.message").value("Too many requests. Please try again later."))
+            .andExpect(jsonPath("$.path").value("/api/v1/auth/password-reset"));
+    }
+
+    @Test
+    void confirmPasswordReset_returns204AndCallsAuthServiceWithRequestIp() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/password-reset/confirm")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                    new PasswordResetConfirmRequest("raw-reset-token", "newPassword123")
+                )))
+            .andExpect(status().isNoContent());
+
+        verify(authService).resetPassword("raw-reset-token", "newPassword123", "127.0.0.1");
+    }
+
+    @Test
+    void confirmPasswordReset_withBlankToken_returns400AndDoesNotCallAuthService() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/password-reset/confirm")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new PasswordResetConfirmRequest("", "newPassword123"))))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void confirmPasswordReset_withShortNewPassword_returns400AndDoesNotCallAuthService() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/password-reset/confirm")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new PasswordResetConfirmRequest("raw-reset-token", "short"))))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void confirmPasswordReset_withInvalidOrExpiredToken_returns400ApiError() throws Exception {
+        doThrow(new InvalidResetTokenException("password reset token is invalid or expired"))
+            .when(authService).resetPassword(any(), any(), any());
+
+        mockMvc.perform(post("/api/v1/auth/password-reset/confirm")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                    new PasswordResetConfirmRequest("bad-token", "newPassword123")
+                )))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.status").value(400))
+            .andExpect(jsonPath("$.message").value("password reset token is invalid or expired"))
+            .andExpect(jsonPath("$.path").value("/api/v1/auth/password-reset/confirm"));
+    }
+
+    @Test
+    void confirmPasswordReset_whenRateLimitExceeded_returns429WithSafeBodyAndNoInternalDetails() throws Exception {
+        doThrow(new RateLimitExceededException("too many password reset attempts, please try again later"))
+            .when(authService).resetPassword(any(), any(), any());
+
+        mockMvc.perform(post("/api/v1/auth/password-reset/confirm")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                    new PasswordResetConfirmRequest("raw-reset-token", "newPassword123")
+                )))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.status").value(429))
+            .andExpect(jsonPath("$.message").value("Too many requests. Please try again later."));
     }
 
     @TestConfiguration

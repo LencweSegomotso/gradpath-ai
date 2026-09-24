@@ -1,3 +1,9 @@
+spring:
+  profiles:
+    # Activates LoggingPasswordResetMailer for the backend test suite (its
+    # @Profile is an explicit {"dev", "test"} allow-list).
+    active: test
+
 app:
   jwt:
     secret: fUPndQqe2ovR53xoEL6z82ZAVHgxAfHirknLaDx5p0k=

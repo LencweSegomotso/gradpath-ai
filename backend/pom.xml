@@ -133,6 +133,19 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<!-- Local launch setting only: activates the "dev" Spring
+						profile (LoggingPasswordResetMailer's only local/dev
+						implementation) for `./mvnw spring-boot:run`. Does not
+						affect `./mvnw test`, the packaged jar, or any other
+						environment — application.yml intentionally sets no
+						default active profile, so a deployment that forgets to
+						set one fails to start rather than silently activating
+						"dev". -->
+					<profiles>
+						<profile>dev</profile>
+					</profiles>
+				</configuration>
 			</plugin>
 		</plugins>
 	</build>

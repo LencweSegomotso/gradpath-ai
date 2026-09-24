@@ -97,6 +97,14 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.TOO_MANY_REQUESTS, "Too many requests. Please try again later.", request);
     }
 
+    @ExceptionHandler(InvalidResetTokenException.class)
+    public ResponseEntity<ApiError> handleInvalidResetToken(InvalidResetTokenException ex, HttpServletRequest request) {
+        // Fixed message, not ex.getMessage(): the handler must not depend
+        // on every future throw site of this exception always passing the
+        // same safe string (mirrors handleRateLimitExceeded above).
+        return build(HttpStatus.BAD_REQUEST, "password reset token is invalid or expired", request);
+    }
+
     private ResponseEntity<ApiError> build(HttpStatus status, String message, HttpServletRequest request) {
         ApiError body = new ApiError(
             clock.instant(),

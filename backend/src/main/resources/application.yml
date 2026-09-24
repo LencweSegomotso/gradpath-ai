@@ -1,6 +1,14 @@
 spring:
   application:
     name: backend
+  # Deliberately no default spring.profiles.active here: this file is
+  # shared by every environment (local run, Docker Compose, CI, a future
+  # production deployment). LoggingPasswordResetMailer only activates under
+  # explicit "dev" or "test" profiles (see pom.xml's spring-boot-maven-plugin
+  # for local runs, infra/docker-compose.yml for the development Compose
+  # environment, and src/test/resources/application.yml for tests) — an
+  # environment that forgets to set one gets no PasswordResetMailer bean and
+  # fails application startup, rather than silently defaulting to "dev".
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:gradpath}
     username: ${DB_USER:gradpath}
@@ -17,3 +25,5 @@ app:
     auth:
       max-attempts: ${AUTH_RATE_LIMIT_MAX_ATTEMPTS:5}
       window-minutes: ${AUTH_RATE_LIMIT_WINDOW_MINUTES:15}
+  jwt:
+    password-reset-token-ttl-minutes: ${PASSWORD_RESET_TOKEN_TTL_MINUTES:30}

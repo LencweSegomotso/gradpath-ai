@@ -29,6 +29,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-gradpath}
       APP_JWT_SECRET: ${APP_JWT_SECRET:-fUPndQqe2ovR53xoEL6z82ZAVHgxAfHirknLaDx5p0k=}
       AI_SERVICE_BASE_URL: http://ai-service:8000
+      SPRING_PROFILES_ACTIVE: dev
     ports:
       - "8081:8080"
     depends_on:

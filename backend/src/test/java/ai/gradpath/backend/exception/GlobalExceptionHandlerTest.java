@@ -108,6 +108,24 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void handleInvalidResetToken_returns400WithFixedSafeMessage_ignoringExceptionMessage() {
+        when(request.getRequestURI()).thenReturn("/api/v1/auth/password-reset/confirm");
+
+        // Deliberately passes a DIFFERENT message into the exception to
+        // prove the handler returns its own fixed string rather than
+        // ex.getMessage() — a future throw site with an unsafe message
+        // must not be able to leak it through this response.
+        ResponseEntity<ApiError> response = handler.handleInvalidResetToken(
+            new InvalidResetTokenException("some other internal detail"), request
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(400, response.getBody().status());
+        assertEquals("password reset token is invalid or expired", response.getBody().message());
+        assertEquals("/api/v1/auth/password-reset/confirm", response.getBody().path());
+    }
+
+    @Test
     void handleRateLimitExceeded_returns429WithSafeFixedMessage() {
         when(request.getRequestURI()).thenReturn("/api/v1/auth/login");
 

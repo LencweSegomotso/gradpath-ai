@@ -78,6 +78,14 @@ class SecurityConfigTest {
     }
 
     @Test
+    void authPasswordReset_isNotBlockedByAuthentication() throws Exception {
+        // Same reasoning as above: 404 (no handler in this slice) rather
+        // than 401 confirms SecurityConfig treats these routes as public.
+        mockMvc.perform(post("/api/v1/auth/password-reset")).andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/auth/password-reset/confirm")).andExpect(status().isNotFound());
+    }
+
+    @Test
     void protectedRoute_withoutToken_returns401WithApiErrorEnvelope() throws Exception {
         mockMvc.perform(get("/api/v1/test/protected"))
             .andExpect(status().isUnauthorized())

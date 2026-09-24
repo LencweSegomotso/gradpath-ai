@@ -14,9 +14,9 @@ import org.springframework.web.cors.CorsConfigurationSource;
 /**
  * M1: stateless JWT authentication. Public routes are limited to the health
  * check and the auth endpoints that must work without an existing session
- * (register/login/refresh); every other route requires a valid access
- * token. {@link JwtAuthenticationFilter} populates the security context
- * from the bearer token; {@link RestAuthenticationEntryPoint} and
+ * (register/login/refresh/password-reset); every other route requires a
+ * valid access token. {@link JwtAuthenticationFilter} populates the
+ * security context from the bearer token; {@link RestAuthenticationEntryPoint} and
  * {@link RestAccessDeniedHandler} produce the shared JSON error envelope
  * for 401/403 instead of Spring Security's default responses.
  * {@code @EnableMethodSecurity} is enabled here for {@code @PreAuthorize}
@@ -64,7 +64,9 @@ public class SecurityConfig {
                     "/actuator/health",
                     "/api/v1/auth/register",
                     "/api/v1/auth/login",
-                    "/api/v1/auth/refresh"
+                    "/api/v1/auth/refresh",
+                    "/api/v1/auth/password-reset",
+                    "/api/v1/auth/password-reset/confirm"
                 ).permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(ex -> ex

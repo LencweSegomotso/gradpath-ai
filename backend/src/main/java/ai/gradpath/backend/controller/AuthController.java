@@ -3,6 +3,9 @@ package ai.gradpath.backend.controller;
 import ai.gradpath.backend.dto.AuthResponse;
 import ai.gradpath.backend.dto.CurrentUserResponse;
 import ai.gradpath.backend.dto.LoginRequest;
+import ai.gradpath.backend.dto.PasswordResetConfirmRequest;
+import ai.gradpath.backend.dto.PasswordResetRequest;
+import ai.gradpath.backend.dto.PasswordResetResponse;
 import ai.gradpath.backend.dto.RefreshRequest;
 import ai.gradpath.backend.dto.RegisterRequest;
 import ai.gradpath.backend.dto.RegisterResponse;
@@ -22,6 +25,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
+
+    private static final String PASSWORD_RESET_REQUESTED_MESSAGE =
+        "If an account exists for that email, a password reset link has been sent.";
 
     private final AuthService authService;
 
@@ -63,6 +69,24 @@ public class AuthController {
             authService.refresh(request.refreshToken(), httpRequest.getRemoteAddr());
 
         return ResponseEntity.ok(toAuthResponse(result));
+    }
+
+    @PostMapping("/password-reset")
+    public ResponseEntity<PasswordResetResponse> requestPasswordReset(
+        @Valid @RequestBody PasswordResetRequest request,
+        HttpServletRequest httpRequest
+    ) {
+        authService.requestPasswordReset(request.email(), httpRequest.getRemoteAddr());
+        return ResponseEntity.ok(new PasswordResetResponse(PASSWORD_RESET_REQUESTED_MESSAGE));
+    }
+
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<Void> confirmPasswordReset(
+        @Valid @RequestBody PasswordResetConfirmRequest request,
+        HttpServletRequest httpRequest
+    ) {
+        authService.resetPassword(request.token(), request.newPassword(), httpRequest.getRemoteAddr());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/logout")
