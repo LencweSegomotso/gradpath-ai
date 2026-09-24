@@ -167,7 +167,10 @@ M1 — Authentication & RBAC (in progress).
       refresh-token cookie and its CSRF strategy (Section 7); the
       password-reset flow. `RateLimiter.java`, `InMemoryRateLimiter.java`,
       and `InMemoryRateLimiterTest.java` remain untracked and were not part
-      of this commit.
+      of this commit. (The `RateLimiter` integration deferred here was
+      completed in `5bba728`, dated 2026-09-24 below; the httpOnly
+      refresh-token cookie/CSRF work and the password-reset flow remain
+      outstanding.)
 - **2026-09-23 — ML career-family classifier: dataset construction (Step
   1–7) and model training/selection (Step 8–9)** (separate track from M1,
   built for the AI/ML component of the project):
@@ -312,12 +315,51 @@ M1 — Authentication & RBAC (in progress).
     Docker Desktop settings changes remain from this investigation.
   - Committed and pushed to `origin/develop`: `4e073fd` — `feat(backend):
     integrate career family prediction service`.
+- **2026-09-24 — Rate limiting for login and registration** (M1, Section
+  7 and the "Apply rate limiting to login, registration, file upload and
+  AI endpoints" authentication/security rule):
+  - Wired the existing `RateLimiter`/`InMemoryRateLimiter` (a sliding
+    window per key, `ConcurrentHashMap<String, AtomicReference<Window>>`
+    with a CAS retry loop) into `AuthService.register()` and
+    `AuthService.login()` as the first check in each method, before any
+    input validation.
+  - New `RateLimiterConfig` exposes an `authRateLimiter` bean reusing the
+    app-wide `Clock` bean, configurable via
+    `app.rate-limit.auth.max-attempts` / `AUTH_RATE_LIMIT_MAX_ATTEMPTS`
+    (default 5) and `app.rate-limit.auth.window-minutes` /
+    `AUTH_RATE_LIMIT_WINDOW_MINUTES` (default 15).
+  - Attempts are keyed by `"register:" + ipAddress` and
+    `"login:" + ipAddress` so the two endpoints never share attempt
+    counts for the same client.
+  - New `RateLimitExceededException` maps via `GlobalExceptionHandler` to
+    `429 Too Many Requests` using the shared `ApiError` envelope with a
+    fixed, generic message ("Too many requests. Please try again
+    later.") — never the exception's own message — verified directly by
+    a dedicated unit test.
+  - Tests added across all required categories: allowed requests within
+    the limit, requests blocked once the limit is exceeded, independent
+    rate-limit keys per endpoint (exceeding one does not block the
+    other), window expiry/reset using a real `InMemoryRateLimiter` and a
+    controllable clock (blocked, then allowed again after the window
+    elapses), and the safe `429` response body at both the
+    `GlobalExceptionHandler` and `AuthController` levels (no internal
+    exception detail leaked).
+  - Verified: the full backend Maven test suite passes **151/151** (0
+    failures, 0 errors, 0 skipped) — 141 pre-existing tests plus 10 new
+    (7 in `AuthServiceTest`, 1 in `GlobalExceptionHandlerTest`, 2 in
+    `AuthControllerTest`).
+  - Verified: the full repository `scripts/verify.sh` passed end to end
+    (frontend, backend, ai-service, Docker Compose build and all three
+    health checks) with normal git hooks enabled, no `--no-verify`; the
+    local Windows named-pipe Testcontainers issue described above did
+    not recur during this commit, so the temporary
+    `DOCKER_HOST=tcp://localhost:2375` workaround was not needed.
+  - Committed and pushed to `origin/develop`: `5bba728` — `feat(auth):
+    rate limit login and registration`.
 
 ## Not yet started
 
-- Within M1: password-reset flow and `RateLimiter`/
-  `InMemoryRateLimiter` wiring into the login/register endpoints are not
-  yet implemented.
+- Within M1: the password-reset flow is not yet implemented.
 - The planned httpOnly refresh-token cookie (Section 7) — including its
   `SameSite`, `Secure`, and `Path` attributes, and the CSRF strategy for
   the refresh endpoint — has not been implemented. The current CSRF
@@ -330,6 +372,6 @@ M1 — Authentication & RBAC (in progress).
 
 ## Next
 
-- Continue Milestone M1 — Authentication & RBAC: wire `RateLimiter`
-  into the login/register endpoints and/or implement the password-reset
-  flow, per `docs/architecture/IMPLEMENTATION_PLAN.md` Section 19.3.
+- Continue Milestone M1 — Authentication & RBAC: implement the
+  password-reset flow, per `docs/architecture/IMPLEMENTATION_PLAN.md`
+  Section 19.3.
