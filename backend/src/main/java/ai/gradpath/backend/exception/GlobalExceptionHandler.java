@@ -73,6 +73,22 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, "Request body is missing or malformed.", request);
     }
 
+    @ExceptionHandler(AiServiceUnavailableException.class)
+    public ResponseEntity<ApiError> handleAiServiceUnavailable(
+        AiServiceUnavailableException ex,
+        HttpServletRequest request
+    ) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "AI service is temporarily unavailable.", request);
+    }
+
+    @ExceptionHandler(InvalidAiServiceResponseException.class)
+    public ResponseEntity<ApiError> handleInvalidAiServiceResponse(
+        InvalidAiServiceResponseException ex,
+        HttpServletRequest request
+    ) {
+        return build(HttpStatus.BAD_GATEWAY, "AI service returned an invalid response.", request);
+    }
+
     private ResponseEntity<ApiError> build(HttpStatus status, String message, HttpServletRequest request) {
         ApiError body = new ApiError(
             clock.instant(),
