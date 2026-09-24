@@ -247,6 +247,71 @@ M1 — Authentication & RBAC (in progress).
     call all worked correctly inside the built container.
   - Committed and pushed to `origin/develop`: `61ed059` — `feat(ai):
     expose career family prediction endpoint`.
+- **2026-09-24 — Spring Boot integration with the career-family
+  prediction endpoint** (backend integration complete):
+  - Added an authenticated `POST /api/v1/career-family/predict` on the
+    Spring Boot backend (`CareerFamilyController`), protected by the
+    existing M1 JWT security chain's default `anyRequest().authenticated()`
+    rule — no new public route added.
+  - `AnalysisService` is the sole backend component that calls the
+    internal FastAPI AI service (per IMPLEMENTATION_PLAN.md Section 5),
+    using a `RestClient` bean (`AiServiceClientConfig`) with a
+    configurable base URL (`app.ai-service.base-url`, defaulting to
+    `http://localhost:8000` locally and set to `http://ai-service:8000`
+    in `infra/docker-compose.yml`) and explicit, positive-only connect
+    and read timeouts.
+  - Every FastAPI response is fully validated before being returned:
+    family code must be one of S/T/H/I/J/K/L; family name must match its
+    code; confidence and every probability must be present, finite, and
+    within [0, 1]; all seven families must appear exactly once; the
+    probabilities must sum to 1 within a documented `1e-6` tolerance; and
+    confidence must match the predicted family's own listed probability
+    within that same tolerance. Probabilities are matched back to family
+    codes explicitly, never by assumed ordering.
+  - AI-service timeouts, connection failures, and upstream 5xx map to a
+    controlled `503`; unexpected upstream 4xx and any malformed/invalid
+    response map to a controlled `502` — both via the shared `ApiError`
+    envelope, with a safe, generic message only (no internal URLs, no
+    stack traces, verified directly against a real 503 response with the
+    AI service stopped).
+  - Structured SLF4J logging on every successful prediction (family code,
+    confidence, latency) — the submitted text itself is never logged.
+  - No prediction data is persisted: the existing domain model
+    (`MatchAnalysis`/`SkillGap`/etc.) has no entity for this capability,
+    and IMPLEMENTATION_PLAN.md does not define where a career-family
+    prediction would belong; persistence was deliberately left out of
+    scope pending that decision, per explicit instruction.
+  - Verified: the full backend Maven test suite passes **141/141** (0
+    failures, 0 errors, 0 skipped) — 108 pre-existing M1 tests, 28 new
+    `AnalysisService`/`CareerFamilyController` tests (success; blank/
+    oversized input; connection failure; upstream 5xx; unexpected 4xx;
+    malformed JSON; unknown family code; name/code mismatch; missing or
+    duplicate family; non-summing or out-of-range probabilities;
+    confidence mismatch; null list entries; empty response; missing
+    numeric fields; non-finite values), and 5 new `AiServiceClientConfig`
+    tests (rejecting zero/negative connect and read timeouts).
+  - Verified: the full repository `scripts/verify.sh` passed end to end
+    (frontend, backend, ai-service, Docker Compose build and all three
+    health checks) with normal git hooks enabled, no `--no-verify`.
+  - Investigated and worked around a local build-environment issue: on
+    this machine, `docker-java`'s Windows named-pipe transport
+    (`docker-java-transport-zerodep:3.7.1`, used by Testcontainers
+    `2.0.5`) reproducibly hung indefinitely during the backend's
+    Testcontainers-backed tests, confirmed via thread dumps blocked
+    inside the named-pipe HTTP read — while the Docker CLI itself stayed
+    fully responsive throughout on the same pipes. This is recorded as
+    an **observed local issue with a validated temporary workaround**,
+    not a proven upstream defect: scoping
+    `DOCKER_HOST=tcp://localhost:2375` (Docker Desktop's existing
+    localhost-only TCP listener, confirmed bound to `127.0.0.1`/`::1`
+    only, never the network) to a single verification run reliably
+    avoided the hang, while the Docker Desktop app restart, a full
+    `wsl --shutdown` reset, and pointing the named-pipe client at the
+    CLI's own active pipe did not. The TCP listener was re-disabled and
+    `DOCKER_HOST` left unset afterward — no persistent environment or
+    Docker Desktop settings changes remain from this investigation.
+  - Committed and pushed to `origin/develop`: `4e073fd` — `feat(backend):
+    integrate career family prediction service`.
 
 ## Not yet started
 
@@ -268,7 +333,3 @@ M1 — Authentication & RBAC (in progress).
 - Continue Milestone M1 — Authentication & RBAC: wire `RateLimiter`
   into the login/register endpoints and/or implement the password-reset
   flow, per `docs/architecture/IMPLEMENTATION_PLAN.md` Section 19.3.
-- Integrate the Spring Boot backend with the internal FastAPI
-  `POST /api/v1/career-family/predict` endpoint (per the architecture
-  rule that Spring Boot communicates with the AI service through an
-  internal API and saves AI results only after validating them).
