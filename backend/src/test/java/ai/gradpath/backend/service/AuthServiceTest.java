@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,11 +18,15 @@ import ai.gradpath.backend.entity.UserRole;
 import ai.gradpath.backend.exception.DuplicateEmailException;
 import ai.gradpath.backend.exception.InvalidCredentialsException;
 import ai.gradpath.backend.exception.InvalidOrExpiredTokenException;
+import ai.gradpath.backend.exception.RateLimitExceededException;
 import ai.gradpath.backend.repository.UserRepository;
+import ai.gradpath.backend.security.InMemoryRateLimiter;
 import ai.gradpath.backend.security.JwtService;
+import ai.gradpath.backend.security.RateLimiter;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -56,13 +61,19 @@ class AuthServiceTest {
     @Mock
     private AuditService auditService;
 
+    @Mock
+    private RateLimiter rateLimiter;
+
     private Clock clock;
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        authService = new AuthService(userRepository, passwordEncoder, jwtService, refreshTokenService, auditService, clock);
+        lenient().when(rateLimiter.tryConsume(any())).thenReturn(true);
+        authService = new AuthService(
+            userRepository, passwordEncoder, jwtService, refreshTokenService, auditService, rateLimiter, clock
+        );
     }
 
     @Test
@@ -316,7 +327,9 @@ class AuthServiceTest {
     void constructor_throwsIllegalStateException_whenUserRepositoryIsNull() {
         assertThrows(
             IllegalStateException.class,
-            () -> new AuthService(null, passwordEncoder, jwtService, refreshTokenService, auditService, clock)
+            () -> new AuthService(
+                null, passwordEncoder, jwtService, refreshTokenService, auditService, rateLimiter, clock
+            )
         );
     }
 
@@ -324,7 +337,9 @@ class AuthServiceTest {
     void constructor_throwsIllegalStateException_whenPasswordEncoderIsNull() {
         assertThrows(
             IllegalStateException.class,
-            () -> new AuthService(userRepository, null, jwtService, refreshTokenService, auditService, clock)
+            () -> new AuthService(
+                userRepository, null, jwtService, refreshTokenService, auditService, rateLimiter, clock
+            )
         );
     }
 
@@ -332,7 +347,9 @@ class AuthServiceTest {
     void constructor_throwsIllegalStateException_whenJwtServiceIsNull() {
         assertThrows(
             IllegalStateException.class,
-            () -> new AuthService(userRepository, passwordEncoder, null, refreshTokenService, auditService, clock)
+            () -> new AuthService(
+                userRepository, passwordEncoder, null, refreshTokenService, auditService, rateLimiter, clock
+            )
         );
     }
 
@@ -340,7 +357,9 @@ class AuthServiceTest {
     void constructor_throwsIllegalStateException_whenRefreshTokenServiceIsNull() {
         assertThrows(
             IllegalStateException.class,
-            () -> new AuthService(userRepository, passwordEncoder, jwtService, null, auditService, clock)
+            () -> new AuthService(
+                userRepository, passwordEncoder, jwtService, null, auditService, rateLimiter, clock
+            )
         );
     }
 
@@ -348,7 +367,19 @@ class AuthServiceTest {
     void constructor_throwsIllegalStateException_whenAuditServiceIsNull() {
         assertThrows(
             IllegalStateException.class,
-            () -> new AuthService(userRepository, passwordEncoder, jwtService, refreshTokenService, null, clock)
+            () -> new AuthService(
+                userRepository, passwordEncoder, jwtService, refreshTokenService, null, rateLimiter, clock
+            )
+        );
+    }
+
+    @Test
+    void constructor_throwsIllegalStateException_whenRateLimiterIsNull() {
+        assertThrows(
+            IllegalStateException.class,
+            () -> new AuthService(
+                userRepository, passwordEncoder, jwtService, refreshTokenService, auditService, null, clock
+            )
         );
     }
 
@@ -356,7 +387,132 @@ class AuthServiceTest {
     void constructor_throwsIllegalStateException_whenClockIsNull() {
         assertThrows(
             IllegalStateException.class,
-            () -> new AuthService(userRepository, passwordEncoder, jwtService, refreshTokenService, auditService, null)
+            () -> new AuthService(
+                userRepository, passwordEncoder, jwtService, refreshTokenService, auditService, rateLimiter, null
+            )
         );
+    }
+
+    @Test
+    void register_allowsRequest_whenWithinRateLimit() {
+        when(userRepository.existsByEmail("student@example.com")).thenReturn(false);
+        when(passwordEncoder.encode(any())).thenReturn("hashed");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        authService.register("student@example.com", "password123", "127.0.0.1");
+
+        verify(rateLimiter).tryConsume("register:127.0.0.1");
+    }
+
+    @Test
+    void register_throwsRateLimitExceededException_whenLimitExceeded() {
+        when(rateLimiter.tryConsume("register:127.0.0.1")).thenReturn(false);
+
+        assertThrows(
+            RateLimitExceededException.class,
+            () -> authService.register("student@example.com", "password123", "127.0.0.1")
+        );
+    }
+
+    @Test
+    void login_allowsRequest_whenWithinRateLimit() {
+        User user = User.registeredStudent("student@example.com", "hashed-password");
+        when(userRepository.findByEmail("student@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("password123", "hashed-password")).thenReturn(true);
+        when(jwtService.issueAccessToken(any(), eq("student@example.com"), eq(UserRole.STUDENT)))
+            .thenReturn("access-token");
+        when(jwtService.getAccessTokenTtl()).thenReturn(Duration.ofMinutes(15));
+        when(refreshTokenService.issue(any()))
+            .thenReturn(new RefreshTokenService.IssuedToken("raw-refresh-token", mock(RefreshToken.class)));
+
+        authService.login("student@example.com", "password123", "127.0.0.1");
+
+        verify(rateLimiter).tryConsume("login:127.0.0.1");
+    }
+
+    @Test
+    void login_throwsRateLimitExceededException_whenLimitExceeded() {
+        when(rateLimiter.tryConsume("login:127.0.0.1")).thenReturn(false);
+
+        assertThrows(
+            RateLimitExceededException.class,
+            () -> authService.login("student@example.com", "password123", "127.0.0.1")
+        );
+    }
+
+    @Test
+    void registerAndLogin_rateLimitKeysAreIndependent_soExceedingOneDoesNotBlockTheOther() {
+        when(rateLimiter.tryConsume("register:127.0.0.1")).thenReturn(false);
+        when(rateLimiter.tryConsume("login:127.0.0.1")).thenReturn(true);
+        User user = User.registeredStudent("student@example.com", "hashed-password");
+        when(userRepository.findByEmail("student@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("password123", "hashed-password")).thenReturn(true);
+        when(jwtService.issueAccessToken(any(), eq("student@example.com"), eq(UserRole.STUDENT)))
+            .thenReturn("access-token");
+        when(jwtService.getAccessTokenTtl()).thenReturn(Duration.ofMinutes(15));
+        when(refreshTokenService.issue(any()))
+            .thenReturn(new RefreshTokenService.IssuedToken("raw-refresh-token", mock(RefreshToken.class)));
+
+        assertThrows(
+            RateLimitExceededException.class,
+            () -> authService.register("student@example.com", "password123", "127.0.0.1")
+        );
+        AuthService.AuthResult result = authService.login("student@example.com", "password123", "127.0.0.1");
+
+        assertEquals("access-token", result.accessToken());
+    }
+
+    @Test
+    void login_ratesLimitedWithRealLimiter_thenAllowsAgainAfterWindowExpires() {
+        MutableClock mutableClock = new MutableClock(NOW);
+        RateLimiter realLimiter = new InMemoryRateLimiter(1, Duration.ofMinutes(15), mutableClock);
+        AuthService serviceWithRealLimiter = new AuthService(
+            userRepository, passwordEncoder, jwtService, refreshTokenService, auditService, realLimiter, mutableClock
+        );
+        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
+
+        assertThrows(
+            InvalidCredentialsException.class,
+            () -> serviceWithRealLimiter.login("unknown@example.com", "password123", "203.0.113.1")
+        );
+
+        assertThrows(
+            RateLimitExceededException.class,
+            () -> serviceWithRealLimiter.login("unknown@example.com", "password123", "203.0.113.1")
+        );
+
+        mutableClock.advance(Duration.ofMinutes(16));
+
+        assertThrows(
+            InvalidCredentialsException.class,
+            () -> serviceWithRealLimiter.login("unknown@example.com", "password123", "203.0.113.1")
+        );
+    }
+
+    private static final class MutableClock extends Clock {
+        private Instant instant;
+
+        private MutableClock(Instant instant) {
+            this.instant = instant;
+        }
+
+        void advance(Duration duration) {
+            instant = instant.plus(duration);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return instant;
+        }
     }
 }

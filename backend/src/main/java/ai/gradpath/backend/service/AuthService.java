@@ -7,8 +7,10 @@ import ai.gradpath.backend.entity.UserRole;
 import ai.gradpath.backend.exception.DuplicateEmailException;
 import ai.gradpath.backend.exception.InvalidCredentialsException;
 import ai.gradpath.backend.exception.InvalidOrExpiredTokenException;
+import ai.gradpath.backend.exception.RateLimitExceededException;
 import ai.gradpath.backend.repository.UserRepository;
 import ai.gradpath.backend.security.JwtService;
+import ai.gradpath.backend.security.RateLimiter;
 import java.time.Clock;
 import java.util.Map;
 import java.util.Optional;
@@ -25,6 +27,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final AuditService auditService;
+    private final RateLimiter rateLimiter;
     private final Clock clock;
 
     public record RegisteredUser(UUID userId, String email, UserRole role, AccountStatus status) {
@@ -50,6 +53,7 @@ public class AuthService {
         JwtService jwtService,
         RefreshTokenService refreshTokenService,
         AuditService auditService,
+        RateLimiter rateLimiter,
         Clock clock
     ) {
         if (userRepository == null) {
@@ -67,6 +71,9 @@ public class AuthService {
         if (auditService == null) {
             throw new IllegalStateException("auditService must not be null");
         }
+        if (rateLimiter == null) {
+            throw new IllegalStateException("rateLimiter must not be null");
+        }
         if (clock == null) {
             throw new IllegalStateException("clock must not be null");
         }
@@ -75,10 +82,14 @@ public class AuthService {
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
         this.auditService = auditService;
+        this.rateLimiter = rateLimiter;
         this.clock = clock;
     }
 
     public RegisteredUser register(String email, String password, String ipAddress) {
+        if (!rateLimiter.tryConsume("register:" + ipAddress)) {
+            throw new RateLimitExceededException("too many registration attempts, please try again later");
+        }
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("email must not be blank");
         }
@@ -103,6 +114,9 @@ public class AuthService {
     }
 
     public AuthResult login(String email, String password, String ipAddress) {
+        if (!rateLimiter.tryConsume("login:" + ipAddress)) {
+            throw new RateLimitExceededException("too many login attempts, please try again later");
+        }
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("email must not be blank");
         }

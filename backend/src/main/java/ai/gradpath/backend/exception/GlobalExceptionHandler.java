@@ -89,6 +89,14 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_GATEWAY, "AI service returned an invalid response.", request);
     }
 
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ApiError> handleRateLimitExceeded(
+        RateLimitExceededException ex,
+        HttpServletRequest request
+    ) {
+        return build(HttpStatus.TOO_MANY_REQUESTS, "Too many requests. Please try again later.", request);
+    }
+
     private ResponseEntity<ApiError> build(HttpStatus status, String message, HttpServletRequest request) {
         ApiError body = new ApiError(
             clock.instant(),

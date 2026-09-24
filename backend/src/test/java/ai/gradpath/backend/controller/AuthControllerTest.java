@@ -20,6 +20,7 @@ import ai.gradpath.backend.exception.DuplicateEmailException;
 import ai.gradpath.backend.exception.GlobalExceptionHandler;
 import ai.gradpath.backend.exception.InvalidCredentialsException;
 import ai.gradpath.backend.exception.InvalidOrExpiredTokenException;
+import ai.gradpath.backend.exception.RateLimitExceededException;
 import ai.gradpath.backend.security.JwtService;
 import ai.gradpath.backend.security.RestAccessDeniedHandler;
 import ai.gradpath.backend.security.RestAuthenticationEntryPoint;
@@ -119,6 +120,34 @@ class AuthControllerTest {
             .andExpect(jsonPath("$.status").value("ACTIVE"));
 
         verify(authService).login("student@example.com", "password123", "127.0.0.1");
+    }
+
+    @Test
+    void login_whenRateLimitExceeded_returns429WithSafeBodyAndNoInternalDetails() throws Exception {
+        when(authService.login("student@example.com", "password123", "127.0.0.1"))
+            .thenThrow(new RateLimitExceededException("too many login attempts, please try again later"));
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new LoginRequest("student@example.com", "password123"))))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.status").value(429))
+            .andExpect(jsonPath("$.message").value("Too many requests. Please try again later."))
+            .andExpect(jsonPath("$.path").value("/api/v1/auth/login"));
+    }
+
+    @Test
+    void register_whenRateLimitExceeded_returns429WithSafeBodyAndNoInternalDetails() throws Exception {
+        when(authService.register("student@example.com", "password123", "127.0.0.1"))
+            .thenThrow(new RateLimitExceededException("too many registration attempts, please try again later"));
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new RegisterRequest("student@example.com", "password123"))))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.status").value(429))
+            .andExpect(jsonPath("$.message").value("Too many requests. Please try again later."))
+            .andExpect(jsonPath("$.path").value("/api/v1/auth/register"));
     }
 
     @Test

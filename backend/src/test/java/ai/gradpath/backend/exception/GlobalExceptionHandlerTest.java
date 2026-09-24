@@ -106,4 +106,18 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertEquals("Request body is missing or malformed.", response.getBody().message());
     }
+
+    @Test
+    void handleRateLimitExceeded_returns429WithSafeFixedMessage() {
+        when(request.getRequestURI()).thenReturn("/api/v1/auth/login");
+
+        ResponseEntity<ApiError> response = handler.handleRateLimitExceeded(
+            new RateLimitExceededException("too many login attempts, please try again later"), request
+        );
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, response.getStatusCode());
+        assertEquals(429, response.getBody().status());
+        assertEquals("Too many requests. Please try again later.", response.getBody().message());
+        assertEquals("/api/v1/auth/login", response.getBody().path());
+    }
 }
