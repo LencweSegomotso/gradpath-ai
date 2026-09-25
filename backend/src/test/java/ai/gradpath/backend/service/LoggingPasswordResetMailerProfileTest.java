@@ -8,16 +8,18 @@ import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 /**
- * Proves {@link LoggingPasswordResetMailer}'s {@code @Profile("!prod")} is
- * effective: it must be absent when the {@code prod} profile is active, so
- * that a production deployment without a real {@link PasswordResetMailer}
- * bean fails to start ({@code AuthService} requires one) rather than
- * silently running with a mailer that never sends anything.
+ * Proves {@link LoggingPasswordResetMailer}'s
+ * {@code @Profile({"dev & !smtp", "test & !smtp"})} is effective in
+ * isolation: registered under plain "dev"/"test", absent under any other
+ * profile (e.g. a future "prod"). See
+ * {@link PasswordResetMailerProfileExclusivityTest} for coverage of the
+ * "smtp" carve-out itself — the scenario where "dev"/"test" and "smtp" are
+ * active together.
  */
 class LoggingPasswordResetMailerProfileTest {
 
     @Test
-    void isRegistered_whenProdProfileIsNotActive() {
+    void isRegistered_whenDevProfileIsActiveAlone() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().setActiveProfiles("dev");
             context.register(LoggingPasswordResetMailer.class);
@@ -28,7 +30,7 @@ class LoggingPasswordResetMailerProfileTest {
     }
 
     @Test
-    void isNotRegistered_whenProdProfileIsActive() {
+    void isNotRegistered_whenNeitherDevNorTestIsActive() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().setActiveProfiles("prod");
             context.register(LoggingPasswordResetMailer.class);

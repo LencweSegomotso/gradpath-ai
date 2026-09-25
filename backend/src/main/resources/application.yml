@@ -27,3 +27,23 @@ app:
       window-minutes: ${AUTH_RATE_LIMIT_WINDOW_MINUTES:15}
   jwt:
     password-reset-token-ttl-minutes: ${PASSWORD_RESET_TOKEN_TTL_MINUTES:30}
+  frontend:
+    # Trusted base URL the password-reset link is built from. Never derived
+    # from a request's Host header.
+    password-reset-url: ${FRONTEND_PASSWORD_RESET_URL:http://localhost:5173/reset-password}
+  mail:
+    smtp:
+      # host/username/password intentionally have no default (see
+      # app.jwt.secret) — only read when the "smtp" profile is explicitly
+      # active (SmtpMailerConfig), which no environment currently is.
+      host: ${SMTP_HOST}
+      port: ${SMTP_PORT:587}
+      username: ${SMTP_USERNAME}
+      password: ${SMTP_PASSWORD}
+      from-address: ${SMTP_FROM_ADDRESS:no-reply@gradpath.ai}
+      # Mandatory STARTTLS + certificate hostname verification, not merely
+      # opportunistic — see SmtpMailerConfig's comment on this flag.
+      tls-required: ${SMTP_TLS_REQUIRED:true}
+      connect-timeout-ms: ${SMTP_CONNECT_TIMEOUT_MS:5000}
+      read-timeout-ms: ${SMTP_READ_TIMEOUT_MS:5000}
+      write-timeout-ms: ${SMTP_WRITE_TIMEOUT_MS:5000}
