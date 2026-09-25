@@ -464,12 +464,108 @@ M1 — Authentication & RBAC (in progress).
       minutes by default).
   - Committed and pushed to `origin/develop`: `4d35b8e` — `feat(auth):
     add password reset token flow`.
+- **2026-09-25 — SMTP password-reset mailer (provider implementation
+  complete; production configuration and real delivery validation
+  pending)**: adds a real, configurable `SmtpPasswordResetMailer` behind
+  the existing `PasswordResetMailer` interface, mirroring the
+  AI-provider abstraction pattern already used elsewhere in this
+  codebase.
+  - **Exclusive mailer selection**: `LoggingPasswordResetMailer`'s
+    `@Profile` changed from `{"dev", "test"}` to
+    `{"dev & !smtp", "test & !smtp"}`; `SmtpPasswordResetMailer` stays
+    `@Profile("smtp")` unconditionally. This makes "smtp" always win
+    when active alongside "dev"/"test" — without the `& !smtp`
+    carve-out, activating e.g. `dev,smtp` together would register both
+    mailer beans and fail `AuthService`'s single-`PasswordResetMailer`
+    constructor injection with `NoUniqueBeanDefinitionException`.
+    Verified by a new `PasswordResetMailerProfileExclusivityTest` (6
+    scenarios): `dev+smtp`, `test+smtp`, and `dev+test+smtp` each
+    resolve to exactly `SmtpPasswordResetMailer`; `dev+test` alone
+    resolves to exactly `LoggingPasswordResetMailer`; no relevant
+    profile active still registers no mailer at all (fails application
+    startup, unchanged from before).
+  - **TLS required by default, not merely enabled**: `SmtpMailerConfig`
+    sets `mail.smtp.starttls.required` and
+    `mail.smtp.ssl.checkserveridentity` alongside `starttls.enable`,
+    all tied to one `app.mail.smtp.tls-required` flag (`SMTP_TLS_REQUIRED`,
+    default `true`). Plain `starttls.enable` alone is opportunistic —
+    JavaMail silently falls back to a plaintext connection (leaking
+    credentials) if the server doesn't offer STARTTLS; `required` makes
+    the send fail outright instead. Verified directly against the real
+    `JavaMailSenderImpl` properties produced by the bean.
+  - **Reset URL validated, tokens correctly encoded**:
+    `SmtpPasswordResetMailer`'s constructor parses
+    `app.frontend.password-reset-url` as a `URI` and rejects non-http(s)
+    schemes or a missing host at startup, before any email is ever
+    built. The raw token is `URLEncoder`-encoded (UTF-8) into the reset
+    link. The link is built entirely from this configured, trusted URL
+    — the class has no access to an `HttpServletRequest` at all, so a
+    client-supplied `Host` header can never influence it.
+  - **Safe failure logging**: delivery failures are caught inside
+    `sendPasswordResetEmail` and logged with only the exception's class
+    name — never `e.getMessage()`, the raw token, the constructed link,
+    or SMTP credentials — and never rethrown, so `AuthService.requestPasswordReset`
+    still returns its one fixed response regardless of whether delivery
+    itself failed — the caller cannot tell "no such account" from
+    "account exists but delivery failed" by response shape or
+    exception. This is a response-shape guarantee only: as already
+    noted above, the active-account path does strictly more work, so a
+    precise timing measurement could still distinguish the branches;
+    no timing-safe behavior is implemented or claimed here either.
+    Verified with a Logback `ListAppender` attached to the mailer's
+    logger, asserting captured log lines never contain the SMTP
+    password, username, raw token, or reset link, and never attach a
+    stack trace.
+  - **Local SMTP delivery tests**: `SmtpPasswordResetMailerTest` runs
+    against GreenMail, a real, local, in-JVM SMTP server — no real mail
+    provider is contacted. Covers successful delivery (recipient,
+    sender, subject, body containing the correctly-encoded reset link),
+    a base URL that already has a query string (token appended with
+    `&`), authentication failure, and an unreachable server — all
+    without throwing.
+  - **No external email was sent** by any test or verification run in
+    this change: every `SmtpPasswordResetMailer` invocation during
+    testing targeted GreenMail on `localhost`; no environment's current
+    configuration activates the "smtp" profile, so no environment sends
+    real email as a result of this commit.
+  - Verified: the full backend Maven test suite passes **230/230** (0
+    failures, 0 errors, 0 skipped) — 192 pre-existing tests plus 38 new
+    (`SmtpMailerConfigTest`, `SmtpPasswordResetMailerTest`,
+    `SmtpPasswordResetMailerProfileTest`,
+    `PasswordResetMailerProfileExclusivityTest`, and an updated
+    `LoggingPasswordResetMailerProfileTest`).
+  - Verified: the full repository `scripts/verify.sh` passed end to end
+    (frontend, backend, ai-service, Docker Compose build and all three
+    health checks) — confirmed with a properly captured exit code
+    (output redirected directly to a file, not piped through `tail`,
+    so the reported status is `verify.sh`'s own exit code): `0`.
+  - **Known limitations — the SMTP provider implementation is complete,
+    but it is not yet production-ready**:
+    - **No real SMTP credentials or provider have been configured or
+      exercised.** `app.mail.smtp.host`/`username`/`password` have no
+      defaults and are only read under the explicit "smtp" profile,
+      which no environment currently activates. Real-provider delivery
+      (e.g. against actual SES/SMTP-relay credentials) has not been
+      validated — only GreenMail, a local test server, has.
+    - **Refresh-token revocation does not invalidate access JWTs
+      already issued before a reset.** Access tokens are short-lived
+      and stateless; one issued moments before a reset remains valid
+      until it naturally expires (`app.jwt.access-token-ttl-seconds`,
+      15 minutes by default) — unchanged from the prior entry.
+    - The planned httpOnly refresh-token cookie and its CSRF strategy
+      (Section 7) remain unimplemented — unchanged from the prior
+      entry; see "Not yet started" below.
+  - Committed and pushed to `origin/develop`: `3bb271b` — `feat(auth):
+    add SMTP password reset mailer`.
 
 ## Not yet started
 
-- Within M1: real password-reset email delivery is not yet implemented
-  (see the partial-completion note above); only a dev/test-only logging
-  mailer exists.
+- Within M1: the SMTP password-reset provider is implemented and tested
+  against a local SMTP server, but is not activated in any environment
+  and has not been validated against a real SMTP/SES provider — real
+  production credentials, a chosen provider, and a `prod`-profile
+  activation strategy are still needed (see the SMTP mailer entry
+  above).
 - The planned httpOnly refresh-token cookie (Section 7) — including its
   `SameSite`, `Secure`, and `Path` attributes, and the CSRF strategy for
   the refresh endpoint — has not been implemented. The current CSRF
@@ -482,7 +578,9 @@ M1 — Authentication & RBAC (in progress).
 
 ## Next
 
-- Continue Milestone M1 — Authentication & RBAC: implement a real
-  password-reset email provider (SMTP/SES) behind the existing
-  `PasswordResetMailer` interface, registered under a future `prod`
-  profile, per `docs/architecture/IMPLEMENTATION_PLAN.md` Section 19.3.
+- Continue Milestone M1 — Authentication & RBAC: select a real SMTP/SES
+  provider and production credentials, activate the existing "smtp"
+  profile for that environment, and validate real-provider delivery
+  end to end (the `SmtpPasswordResetMailer` implementation itself is
+  already complete and tested against a local SMTP server), per
+  `docs/architecture/IMPLEMENTATION_PLAN.md` Section 19.3.
